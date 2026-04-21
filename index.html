@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>校园表白墙</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
+body{background:#fdf2f8;padding:16px}
+.container{max-width:600px;margin:0 auto}
+.title{text-align:center;font-size:24px;margin:16px 0;color:#be185d}
+.online{text-align:center;color:#6366f1;margin:0 0 12px;font-size:14px}
+.user-list{background:#eef2ff;padding:10px;border-radius:10px;margin-bottom:12px;font-size:14px}
+.notice{background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:12px;border-radius:12px;margin-bottom:12px}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,0.06);margin-bottom:12px}
+input,textarea{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;margin-bottom:10px}
+button{width:100%;padding:12px;border:none;border-radius:10px;background:#e41f7a;color:white;margin-top:4px}
+.btn-secondary{background:#6b7280}
+.btn-admin{background:#6366f1;margin-top:8px}
+.btn-like{background:#10b981;padding:8px;font-size:14px;margin-top:6px}
+.btn-del{background:#ef4444;padding:8px;font-size:14px;margin-top:6px}
+.row{display:flex;gap:8px;margin-bottom:10px}
+.row button{flex:1}
+.hide{display:none}
+.post{background:#fff;border-radius:12px;padding:14px;margin-bottom:10px}
+.post-user{font-weight:bold;color:#be185d}
+.post-time{font-size:12px;color:#999;text-align:right;margin-top:6px}
+.like-count{color:#6366f1;font-weight:bold}
+.reply{margin-top:10px;padding-top:10px;border-top:1px solid #eee}
+.reply-item{background:#f9fafb;padding:6px 10px;border-radius:6px;font-size:14px;margin-top:6px}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="title">💌 校园表白墙</div>
+  <div class="online" id="onlineText">在线人数：加载中</div>
+  <div class="user-list" id="userList">在线用户：加载中</div>
+  <div class="notice" id="noticeBox"></div>
+
+  <!-- 登录注册 -->
+  <div class="card" id="loginCard">
+    <input id="userName" placeholder="账号（至少8位）">
+    <input id="nickName" placeholder="昵称">
+    <input id="userPwd" type="password" placeholder="密码（至少8位）">
+    <div class="row">
+      <button onclick="login()">登录</button>
+      <button class="btn-secondary" onclick="reg()">注册</button>
+    </div>
+    <button class="btn-admin" onclick="showAdminLogin()">管理员入口</button>
+  </div>
+
+  <!-- 发帖 -->
+  <div class="card hide" id="postCard">
+    <div style="color:#6366f1;margin-bottom:10px" id="nowUser"></div>
+    <textarea id="content" rows="3" placeholder="写下你的表白..."></textarea>
+    <button onclick="sendPost()">发布</button>
+    <button class="btn-secondary" onclick="logout()">退出登录</button>
+  </div>
+
+  <!-- 管理员登录 -->
+  <div class="card hide" id="adminLoginCard">
+    <input id="adminUser" placeholder="管理员账号">
+    <input id="adminPwd" type="password" placeholder="管理员密码">
+    <button onclick="goAdmin()">登录后台</button>
+    <button class="btn-secondary" onclick="closeAdminLogin()">关闭</button>
+  </div>
+
+  <!-- 管理后台 -->
+  <div class="card hide" id="adminCard">
+    <h3 style="margin-bottom:10px">管理后台</h3>
+    <textarea id="noticeText" rows="2" placeholder="发布公告"></textarea>
+    <button onclick="sendNotice()">发布公告</button>
+    <div id="adminPostList" style="margin-top:16px"></div>
+  </div>
+
+  <!-- 帖子列表 -->
+  <div id="postList"></div>
+</div>
+
+<script>
+// ------------- 配置 -------------
+const ADMIN_ID = "mzzxbbq";
+const ADMIN_PW = "mzzxbbq888";
+
+// ------------- 工具 -------------
+function get(k) { return JSON.parse(localStorage.getItem(k) || "[]") }
+function set(k, v) { localStorage.setItem(k, JSON.stringify(v)) }
+
+// 初始化数据
+if (!localStorage.getItem("users")) set("users", [])
+if (!localStorage.getItem("posts")) set("posts", [])
+if (!localStorage.getItem("onlineUsers")) localStorage.setItem("onlineUsers", JSON.stringify([]))
+
+let currentUser = localStorage.getItem("currentUser")
+let currentNick = localStorage.getItem("currentNick")
+let isAdmin = false
+
+// ------------- 免责弹窗 -------------
+alert("【免责声明】\n用户发布内容自负责任，与开发者无关，请文明发言。")
+
+// ------------- 在线用户 -------------
+function updateOnline() {
+  let onlineUsers = JSON.parse(localStorage.getItem("onlineUsers")) || []
+  document.getElementById("onlineText").innerText = "在线人数：" + onlineUsers.length
+
+  if (onlineUsers.length === 0) {
+    document.getElementById("userList").innerText = "在线用户：暂无"
+  } else {
+    document.getElementById("userList").innerText = "在线用户：" + onlineUsers.join("、")
+  }
+}
+
+// ------------- 公告 -------------
+function loadNotice() {
+  document.getElementById("noticeBox").innerText = localStorage.getItem("notice") || ""
+}
+function sendNotice() {
+  let c = document.getElementById("noticeText").value.trim()
+  localStorage.setItem("notice", c)
+  loadNotice()
+  alert("公告已发布")
+}
+
+// ------------- 注册 + 昵称 -------------
+function reg() {
+  let user = document.getElementById("userName").value.trim()
+  let nick = document.getElementById("nickName").value.trim()
+  let pwd = document.getElementById("userPwd").value.trim()
+
+  if (!user || !nick || !pwd) return alert("请填写完整")
+  if (user.length < 8 || pwd.length < 8) return alert("账号密码至少8位")
+
+  let users = get("users")
+  if (users.some(u => u.user === user)) return alert("账号已存在")
+
+  users.push({ user, nick, pwd })
+  set("users", users)
+  alert("注册成功")
+}
+
+// ------------- 登录 -------------
+function login() {
+  let user = document.getElementById("userName").value.trim()
+  let pwd = document.getElementById("userPwd").value.trim()
+  let users = get("users")
+
+  let find = users.find(u => u.user === user && u.pwd === pwd)
+  if (!find) return alert("账号或密码错误")
+
+  localStorage.setItem("currentUser", find.user)
+  localStorage.setItem("currentNick", find.nick)
+
+  // 加入在线列表
+  let online = JSON.parse(localStorage.getItem("onlineUsers")) || []
+  if (!online.includes(find.nick)) {
+    online.push(find.nick)
+    localStorage.setItem("onlineUsers", JSON.stringify(online))
+  }
+
+  currentUser = find.user
+  currentNick = find.nick
+  render()
+}
+
+// 退出登录
+function logout() {
+  let online = JSON.parse(localStorage.getItem("onlineUsers")) || []
+  let idx = online.indexOf(currentNick)
+  if (idx !== -1) online.splice(idx, 1)
+  localStorage.setItem("onlineUsers", JSON.stringify(online))
+
+  localStorage.removeItem("currentUser")
+  localStorage.removeItem("currentNick")
+  currentUser = null
+  currentNick = null
+  isAdmin = false
+  render()
+}
+
+// ------------- 发帖 -------------
+function sendPost() {
+  if (!currentUser) return alert("请先登录")
+  let c = document.getElementById("content").value.trim()
+  if (!c) return
+
+  let posts = get("posts")
+  posts.unshift({
+    user: currentUser,
+    nick: currentNick,
+    content: c,
+    time: new Date().toLocaleString(),
+    reply: [],
+    like: 0
+  })
+  set("posts", posts)
+  document.getElementById("content").value = ""
+  render()
+}
+
+// 回复
+function reply(i) {
+  let inp = document.getElementById("replyInput_" + i)
+  let c = inp.value.trim()
+  if (!c) return
+  let posts = get("posts")
+  posts[i].reply.push({ nick: currentNick || "匿名", content: c })
+  set("posts", posts)
+  inp.value = ""
+  render()
+}
+
+// 点赞
+function like(i) {
+  let posts = get("posts")
+  posts[i].like = (posts[i].like || 0) + 1
+  set("posts", posts)
+  render()
+}
+
+// ------------- 管理员 -------------
+function showAdminLogin() { document.getElementById("adminLoginCard").classList.remove("hide") }
+function closeAdminLogin() { document.getElementById("adminLoginCard").classList.add("hide") }
+
+function goAdmin() {
+  let u = document.getElementById("adminUser").value
+  let p = document.getElementById("adminPwd").value
+  if (u === ADMIN_ID && p === ADMIN_PW) {
+    isAdmin = true
+    document.getElementById("adminLoginCard").classList.add("hide")
+    document.getElementById("adminCard").classList.remove("hide")
+    render()
+  } else {
+    alert("管理员账号或密码错误")
+  }
+}
+
+function delPost(i) {
+  if (!isAdmin) return
+  let posts = get("posts")
+  posts.splice(i, 1)
+  set("posts", posts)
+  render()
+}
+
+// ------------- 渲染 -------------
+function render() {
+  updateOnline()
+  loadNotice()
+  let posts = get("posts")
+
+  if (currentUser) {
+    document.getElementById("loginCard").classList.add("hide")
+    document.getElementById("postCard").classList.remove("hide")
+    document.getElementById("nowUser").innerText = "当前用户：" + currentNick
+  } else {
+    document.getElementById("loginCard").classList.remove("hide")
+    document.getElementById("postCard").classList.add("hide")
+  }
+
+  let list = document.getElementById("postList")
+  let adminList = document.getElementById("adminPostList")
+  list.innerHTML = ""
+  adminList.innerHTML = ""
+
+  posts.forEach((m, i) => {
+    let replyHtml = m.reply.map(r => `
+      <div class="reply-item">${r.nick}：${r.content}</div>
+    `).join("")
+
+    list.innerHTML += `
+      <div class="post">
+        <div class="post-user">${m.nick}</div>
+        <div style="margin:6px 0">${m.content}</div>
+        <div class="like-count">❤️ ${m.like || 0}</div>
+        <div class="post-time">${m.time}</div>
+        <div class="reply">${replyHtml}</div>
+        <input id="replyInput_${i}" placeholder="回复" style="margin-top:10px">
+        <div class="row">
+          <button class="btn-like" onclick="like(${i})">点赞</button>
+          <button onclick="reply(${i})">回复</button>
+        </div>
+      </div>
+    `
+
+    adminList.innerHTML += `
+      <div class="post">
+        <div class="post-user">${m.nick}</div>
+        <div>${m.content}</div>
+        <button class="btn-del" onclick="delPost(${i})">删除帖子</button>
+      </div>
+    `
+  })
+}
+
+// 初始化
+render()
+</script>
+</body>
+</html>
